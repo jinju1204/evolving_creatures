@@ -1,15 +1,16 @@
-from physics import Body,PI
+from physics import Body,PI,MAX_POINTS,PAIRS
 from dataclasses import dataclass
 import torch
 import queue
+from torch.nn.utils import parameters_to_vector,vector_to_parameters
+from brain import Brain
 
-MAX_POINTS = 8
-PAIRS = torch.combinations(torch.arange(MAX_POINTS),2)
 EDGE_PROB = 0.3
 MUSC_PROB = 0.5
 POINT_STD = 0.1
 FLIP_PROB = 0.035
 PHASE_STD = 0.3
+BRAIN_STD = 0.2
 
 @dataclass
 class Genome:
@@ -18,6 +19,7 @@ class Genome:
     is_edge: torch.Tensor #(len(PAIRS),)
     is_muscle: torch.Tensor #(len(PAIRS),)
     phases: torch.Tensor #(len(PARIS),)
+    brain: torch.Tensor #(8796,)
 
 
 def random_gene():
@@ -25,9 +27,10 @@ def random_gene():
     points = torch.rand(MAX_POINTS,2) * 2
     is_edge = torch.rand(len(PAIRS)) < EDGE_PROB
     is_muscle = torch.rand(len(PAIRS)) < MUSC_PROB
-    phases = torch. rand(len(PAIRS))*2*PI
+    phases = torch.rand(len(PAIRS))*2*PI
+    brain = parameters_to_vector(Brain().parameters()).detach()
 
-    return Genome(points,is_edge,is_muscle,phases)
+    return Genome(points,is_edge,is_muscle,phases,brain)
 
 
 def largest_component(edges):
@@ -96,8 +99,11 @@ def decode_gene(genome):
 
     points = points[lc]
     points = points -points.min(dim=0).values
+
+    brain = Brain()
+    vector_to_parameters(genome.brain,brain.parameters())
     
-    return Body(points,edges,is_muscle,phases)
+    return Body(points,edges,is_muscle,phases,lc,in_lc), brain
 
 
 def reproduce(genome):
@@ -105,6 +111,7 @@ def reproduce(genome):
     is_edge = genome.is_edge
     is_muscle = genome.is_muscle
     phases = genome.phases
+    brain = genome.brain
 
     points = (points + (torch.randn_like(points) * POINT_STD)).clamp(0,2)
 
@@ -113,5 +120,7 @@ def reproduce(genome):
 
     phases = phases + torch.randn_like(phases) * PHASE_STD
 
-    return Genome(points,is_edge,is_muscle,phases)
+    brain = brain + torch.randn_like(brain) * BRAIN_STD
+
+    return Genome(points,is_edge,is_muscle,phases,brain)
 

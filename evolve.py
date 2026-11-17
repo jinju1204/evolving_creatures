@@ -1,11 +1,12 @@
 import torch
-from physics import Body, step, DT
+from physics import Body, step, DT, sin_signal
 from genome import random_gene, decode_gene, reproduce
 import math
 import statistics
 import random
 import matplotlib.pyplot as plt
 from multiprocessing import Pool
+from brain import Brain, HIDDEN_SIZE, sense_body
 torch.set_num_threads(1)  
 
 EVAL_TIME = 10
@@ -13,29 +14,40 @@ POP_SIZE = 50
 MAX_GEN = 30
 ELITE_SIZE = 10
 MAX_DIST = 100
+THINK_INTERVAL = 10
 
-def simulate(body):
+def simulate(body,brain=None):
 
     loc = body.points
-    start = loc[:,0].sum()/len(loc)
+    start = loc[:,0].mean()
     vel = torch.zeros_like(body.points)
+    h = torch.zeros(HIDDEN_SIZE)
 
     with torch.no_grad():
         for k in range(int(EVAL_TIME/DT)):
-            t = k*DT
-            vel, loc = step(body, vel, loc, t)
 
-    end = loc[:,0].sum()/len(loc)
+            if brain is None:
+                signal = sin_signal(body,k*DT)
+            elif k % THINK_INTERVAL == 0:
+                sense = sense_body(body,loc,vel)
+                h, output = brain(sense,h)
+                signal = output[body.edges_mask].reshape(-1,1)
+
+            vel,loc = step(body,vel,loc,signal)
+
+    end = loc[:,0].mean()
 
     return (end-start).item()
+
+            
 
 
 def evaluate(genome):
 
-    body = decode_gene(genome)
+    body,brain = decode_gene(genome)
     if body is None: return -100
 
-    result = simulate(body)
+    result = simulate(body,brain)
     if not abs(result) <= MAX_DIST: return -100
 
     return result
@@ -64,12 +76,12 @@ def evolve():
 if __name__ == "__main__":
 
     scores, ranked = evolve()
-    torch.save(vars(ranked[0]), "best.pt")
+    torch.save(vars(ranked[0]), "best_brain.pt")
 
     plt.plot(scores, marker="o")
     plt.xlabel("Generation")
     plt.ylabel("Best distance (m)")
-    plt.title("Body evolution on flat ground")
+    plt.title("Body + brain evolution on flat ground")
     plt.grid(True)
-    plt.savefig("evolution.png", dpi=150)
-    print("saved: best.pt, evolution.png")
+    plt.savefig("evolution_brain.png", dpi=150)
+    print("saved: best_brain.pt, evolution_brain.png")
