@@ -1,5 +1,6 @@
 import torch
 import math
+from terrain import Terrain,EPS,slope,tan_to_cos,contact
 
 #constants
 DT= 1/600
@@ -34,7 +35,6 @@ class Body:
         self.edges_mask =torch.as_tensor(edges_mask,dtype=torch.bool)
     
 
-
 def spring_force(body,vel,loc,signal):
 
     starts = body.starts #(S,)
@@ -57,22 +57,36 @@ def spring_force(body,vel,loc,signal):
 
     return forces
 
-def ground_force(body,vel,loc):
 
+def ground_force(body,vel,loc,terrain):
+
+    x_loc = loc[:,0:1] #(N,1)
     y_loc = loc[:,1:2] #(N,1)
-    x_vel = vel[:,0:1] #(N,1)
-    y_vel = vel[:,1:2] #(N,1)
+    floor_slope = slope(terrain.floor,x_loc)
+    ceiling_slope = slope(terrain.ceiling,x_loc)
+    floor_h = terrain.floor(x_loc)
+    ceiling_h = terrain.ceiling(x_loc)
+    floor_contact, ceiling_contact = contact(terrain,loc)
 
-    depth = torch.relu(-y_loc) #(N,1)
-    contact = (depth>0).float()
+    floor_dir = torch.concat([-floor_slope,torch.ones_like(x_loc)],dim=1) #(N,2)
+    floor_dir = floor_dir / floor_dir.norm(dim=1,keepdim=True) #(N,2)
+    floor_depth = torch.relu((floor_h-y_loc) * tan_to_cos(floor_slope))
+    floor_speed = (vel * floor_dir).sum(dim=1,keepdim=True) 
+    floor_force = torch.relu(GROUND_RATE * floor_depth  - GROUND_DAMP * floor_speed * floor_contact) * floor_dir
 
-    y_force = torch.relu(GROUND_RATE*depth - GROUND_DAMP * y_vel * contact)
-    x_force = -x_vel * F * contact
+    ceiling_dir = torch.concat([ceiling_slope,-torch.ones_like(x_loc)],dim=1)
+    ceiling_dir = ceiling_dir / ceiling_dir.norm(dim=1,keepdim=True)
+    ceiling_depth = torch.relu((y_loc-ceiling_h) * tan_to_cos(ceiling_slope))
+    ceiling_speed = (ceiling_dir * vel).sum(dim=1,keepdim=True) 
+    ceiling_force = torch.relu(GROUND_RATE * ceiling_depth - GROUND_DAMP * ceiling_speed * ceiling_contact) * ceiling_dir
+
+    floor_tan = torch.concat([floor_dir[:,1:2],-floor_dir[:,0:1]],dim=1)
+    ceiling_tan = torch.concat([-ceiling_dir[:,1:2],ceiling_dir[:,0:1]],dim=1)
     
-    force = torch.concat([x_force,y_force],dim=1) #torch.concat([(N,1),(N,1)],dim=1) -> (N,2)
+    friction = -F * ((floor_tan * vel).sum(dim=1,keepdim=True) * floor_contact * floor_tan + (ceiling_tan * vel).sum(dim=1,keepdim=True) * ceiling_contact * ceiling_tan)
 
-    return force
 
+    return floor_force + ceiling_force + friction
 
 def gravity_force(body):
 
@@ -80,16 +94,16 @@ def gravity_force(body):
 
     return gravity
 
-def net_forces(body,vel,loc,signal):
+def net_forces(body,vel,loc,signal,terrain):
 
     s_f = spring_force(body,vel,loc,signal)
-    gd_f = ground_force(body,vel,loc)
+    gd_f = ground_force(body,vel,loc,terrain)
     gv_f = gravity_force(body)
 
     return s_f + gd_f + gv_f
 
-def step(body,vel,loc,signal):
-    vel = vel + net_forces(body,vel,loc,signal)/M * DT
+def step(body,vel,loc,signal,terrain):
+    vel = vel + net_forces(body,vel,loc,signal,terrain)/M * DT
     loc = loc + vel * DT
 
     return vel, loc
@@ -105,4 +119,3 @@ def rest_length(body,signal): #signal: (S,)
 
 def sin_signal(body,t):
     return torch.sin(body.phases + 2 * PI * MUSCLE_FREQ * t)
-

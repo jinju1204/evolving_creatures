@@ -86,7 +86,7 @@ def decode_gene(genome):
     is_edge = is_edge & (lengths > 0.1)
 
     lc = largest_component(PAIRS[is_edge])
-    if len(lc) == 1: return None
+    if len(lc) == 1: return None, None
 
     in_lc = is_edge & torch.isin(PAIRS,lc).all(dim=1)
     edges = PAIRS[in_lc]
