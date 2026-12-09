@@ -2,9 +2,12 @@ import torch
 import torch.nn as nn
 from genome import MAX_POINTS, PAIRS
 from terrain import contact
+from physics import MUSCLE_FREQ,PI
+import math
+
 
 FEATURES = 7 # rel_dx,rel_dy,vx,vy,y,floor_cont,ceil_cont
-INPUT_SIZE = MAX_POINTS * FEATURES
+INPUT_SIZE = MAX_POINTS * FEATURES + 2 
 HIDDEN_SIZE = 32
 OUTPUT_SIZE = len(PAIRS)
 
@@ -49,7 +52,7 @@ class Brain(nn.Module):
         return new_memory, output
 
 
-def sense_body(body,loc,vel,terrain):
+def sense_body(body,loc,vel,terrain,t):
 
     center = loc.sum(dim=0)/len(loc)
     rel_dx = loc[:,0:1] - center[0]
@@ -58,11 +61,13 @@ def sense_body(body,loc,vel,terrain):
     vy = vel[:,1:2]
     y = loc[:,1:2]
     floor_cont, ceiling_cont = contact(terrain,loc)
-    
 
     features = torch.concat([rel_dx,rel_dy,vx,vy,y,floor_cont,ceiling_cont],dim=1)
 
     result = torch.zeros((MAX_POINTS,FEATURES))
     result[body.points_idx] = features
 
-    return result.flatten()
+    phase = 2*PI*MUSCLE_FREQ*t
+    clock = torch.tensor([math.sin(phase),math.cos(phase)])
+
+    return torch.concat([result.flatten(),clock])

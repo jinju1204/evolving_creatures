@@ -30,7 +30,7 @@ def simulate(body,terrain,brain = None):
             if brain is None:
                 signal = sin_signal(body,k*DT)
             elif k % THINK_INTERVAL == 0:
-                sense = sense_body(body,loc,vel,terrain)
+                sense = sense_body(body,loc,vel,terrain,k*DT)
                 h, output = brain(sense,h)
                 signal = output[body.edges_mask].reshape(-1,1)
 
