@@ -1,19 +1,17 @@
-# 지형 4종에서 사인파 vs 뇌 세대별 최고 점수 비교 그림
-# 진한 선 = 3회 평균, 띠 = 최소~최대
-# 사용법: python plot_terrains.py  → results/figures/compare_terrains.png
 import torch
 import matplotlib.pyplot as plt
 
 TERRAINS = ["flat", "stairs", "waves", "tunnel"]
-TITLES = {"flat": "Flat", "stairs": "Stairs", "waves": "Waves", "tunnel": "Tunnel"}
-COLORS = {"sine": "tab:blue", "brain": "tab:orange"}
-LABELS = {"sine": "Sine muscles", "brain": "GRU brain"}
+TITLES = {"flat": "Flat", "stairs": "Stairs (corner exploit, unreliable)", "waves": "Waves", "tunnel": "Tunnel"}
+COLORS = {"sine": "tab:blue", "brain": "tab:orange", "clock_brain": "tab:green"}
+LABELS = {"sine": "Sine muscles", "brain": "GRU brain", "clock_brain": "GRU brain + clock"}
+FILES = {"sine": "{t}_sine", "brain": "{t}_brain", "clock_brain": "clock_{t}_brain"}
 
-fig, axes = plt.subplots(1, 4, figsize=(16, 4), sharey=True)
+fig, axes = plt.subplots(1, 4, figsize=(16, 4), sharey=False)
 
 for ax, name in zip(axes, TERRAINS):
-    for kind in ["sine", "brain"]:
-        runs = torch.tensor([torch.load(f"results/runs/{name}_{kind}_{s}_scores.pt") for s in range(3)])
+    for kind in ["sine", "brain", "clock_brain"]:
+        runs = torch.tensor([torch.load(f"results/runs/" + FILES[kind].format(t=name) + f"_{s}_scores.pt") for s in range(3)])
         gens = range(runs.shape[1])
         ax.plot(gens, runs.mean(dim=0), color=COLORS[kind], label=LABELS[kind])
         ax.fill_between(gens, runs.min(dim=0).values, runs.max(dim=0).values, color=COLORS[kind], alpha=0.2)

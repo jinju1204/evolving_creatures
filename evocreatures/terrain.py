@@ -54,3 +54,10 @@ def low_ceiling(x):
     return torch.full_like(x,3) - t * 2.3
 
 Flat = Terrain(plain,no_ceiling)
+
+TERRAINS = {
+    "flat":   Terrain(plain, no_ceiling),
+    "stairs": Terrain(stairs, no_ceiling),
+    "waves":  Terrain(waves, no_ceiling),
+    "tunnel": Terrain(plain, low_ceiling),
+}

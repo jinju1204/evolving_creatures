@@ -1,8 +1,8 @@
 import torch
 import torch.nn as nn
-from genome import MAX_POINTS, PAIRS
-from terrain import contact
-from physics import MUSCLE_FREQ,PI
+from .physics import MAX_POINTS, PAIRS
+from .terrain import contact
+from .physics import MUSCLE_FREQ,PI
 import math
 
 

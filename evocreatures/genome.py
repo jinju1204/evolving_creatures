@@ -1,9 +1,9 @@
-from physics import Body,PI,MAX_POINTS,PAIRS
+from .physics import Body,PI,MAX_POINTS,PAIRS
 from dataclasses import dataclass
 import torch
 import queue
 from torch.nn.utils import parameters_to_vector,vector_to_parameters
-from brain import Brain
+from .brain import Brain
 
 EDGE_PROB = 0.3
 MUSC_PROB = 0.5

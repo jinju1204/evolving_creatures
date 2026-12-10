@@ -1,13 +1,15 @@
 import torch
-from physics import Body, step, DT, sin_signal
-from genome import random_gene, decode_gene, reproduce
+from .physics import Body, step, DT, sin_signal
+from .genome import Genome,random_gene, decode_gene, reproduce
 import math
 import statistics
 import random
 import matplotlib.pyplot as plt
 from multiprocessing import Pool
 from functools import partial
-from brain import Brain, HIDDEN_SIZE, sense_body
+from .brain import Brain, HIDDEN_SIZE, sense_body
+from .terrain import Flat
+
 torch.set_num_threads(1)  
 
 EVAL_TIME = 10
@@ -16,6 +18,9 @@ MAX_GEN = 30
 ELITE_SIZE = 10
 MAX_DIST = 100
 THINK_INTERVAL = 10
+WINDOW = 300
+LR = 1e-3
+CLIP = 1.0
 
 def simulate(body,terrain,brain = None):
 
@@ -75,3 +80,42 @@ def evolve(use_brain,terrain):
             population = elites + children
 
     return scores, [genome for genome,score in pair]
+
+def live_and_learn(body,brain,terrain,lr,window=WINDOW):
+
+    optimizer = torch.optim.Adam(brain.parameters(),lr=lr)
+
+    loc = body.points
+    vel = torch.zeros_like(loc)
+    h = torch.zeros(HIDDEN_SIZE)
+    signal = None
+    k = 0
+    n_windows = int(EVAL_TIME/DT) // window
+    result = []
+
+    for _ in range(n_windows):
+        start = loc[:,0].mean()
+
+        for _ in range(window):
+            if k % THINK_INTERVAL == 0:
+                sense = sense_body(body,loc,vel,terrain,k*DT)
+                h,output = brain(sense,h)
+                signal = output[body.edges_mask].reshape(-1,1)
+            vel, loc = step(body,vel,loc,signal,terrain)
+            k+=1
+
+        loss = -(loc[:,0].mean() - start)
+
+        optimizer.zero_grad()
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(brain.parameters(),CLIP)
+        optimizer.step()
+
+        loc = loc.detach()
+        vel = vel.detach()
+        h = h.detach()
+        signal = signal.detach()
+
+        result.append(-loss.item())
+
+    return result

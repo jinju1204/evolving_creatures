@@ -1,6 +1,6 @@
 import torch
 import math
-from terrain import Terrain,EPS,slope,tan_to_cos,contact
+from .terrain import Terrain,EPS,slope,tan_to_cos,contact
 
 #constants
 DT= 1/600
